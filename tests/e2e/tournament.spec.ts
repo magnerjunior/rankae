@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
 
+test("a entrada antiga leva à seleção de rankas", async ({ request }) => {
+  const response = await request.get("/app/torneios", { maxRedirects: 0 });
+  expect(response.status()).toBe(307);
+  expect(response.headers()["location"]).toBe("/app");
+});
+
 test("abre a mesa do torneio sem login e exige o PIN", async ({ page }) => {
   const response = await page.goto("/torneio/operar/728fd22e-e191-42e8-879d-d1d58d792b58");
   expect(response?.status()).toBe(200);

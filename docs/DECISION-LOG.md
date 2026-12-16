@@ -476,3 +476,10 @@ Leituras independentes do snapshot são realizadas em paralelo, mantendo RLS e s
 - A mesa tem link aleatório, PIN com bloqueio após cinco erros, cookie de dispositivo e validade máxima de 24 horas. Pode escalar, cronometrar e registrar eventos somente no torneio vinculado. Gerar outro link revoga sessões existentes.
 - A página pública é opcional e exibe nomes esportivos, chaveamento e dados das partidas confirmadas. O goleiro menos vazado é calculado pelo total de gols sofridos entre goleiros com tempo em campo. Empates nas estatísticas são exibidos juntos.
 - Para reproduzir em desenvolvimento ou staging, aplique a migração 20261216163406 e configure a chave secreta apenas no servidor. Entre em Meus rankas → Torneios e crie quatro equipes. Importe os elencos com GK, defina a ordem, escale as duas equipes e registre eventos. Confira o resultado em uma segunda janela, tanto pela mesa com PIN quanto pela página pública após publicar. Revogue o acesso e atualize a janela da mesa para conferir o bloqueio.
+
+
+## Torneios por ranka
+
+- O ranka é o grupo de futebol. No início de cada ranka, o dono encontra Torneios do ranka ao lado da operação normal de jogo. A lista e a criação usam o identificador do grupo, com autorização do dono validada no servidor e na transação de vínculo.
+- Torneios existentes sem grupo podem ser vinculados pelo dono, selecionando explicitamente o ranka. Resultados, links públicos e links de mesa mantêm seus identificadores. As rotas administrativas antigas redirecionam à seleção de rankas ou ao grupo do torneio.
+- Para validar, entre em dois rankas da mesma conta, crie um torneio no primeiro e confira que só aparece nele. Tente abrir o endereço administrativo trocando o identificador do grupo e confira o bloqueio.

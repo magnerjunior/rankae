@@ -6,13 +6,13 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUserId } from "@/server/auth";
 import { adminAuthConfigured } from "@/lib/supabase/admin-auth";
-import { tournamentDb, ownerTournament, deviceTournament } from "@/data/supabase/tournament-repository";
+import { tournamentDb, associateTournament, ownerTournament, deviceTournament } from "@/data/supabase/tournament-repository";
 import { command, setup, transition } from "@/domain/tournament/commands";
 
 const uuid = z.uuid();
 const cookieName = "rankae-tournament-device";
 
-export async function createTournament(_previous: string, form: FormData) {
+export async function createTournament(rankaId: string, _previous: string, form: FormData) {
   const owner = await requireUserId();
   const parsed = setup.safeParse({
     name: form.get("name"), teamCount: Number(form.get("teamCount")), rosterSize: Number(form.get("rosterSize")),
@@ -20,12 +20,19 @@ export async function createTournament(_previous: string, form: FormData) {
     second: Number(form.get("second")),
   });
   const id = uuid.safeParse(form.get("id"));
-  if (!parsed.success || !id.success) return "Confira o nome, os tempos e as quantidades de equipes e atletas.";
-  const { error } = await tournamentDb().from("tournaments").insert({
-    id: id.data, owner_id: owner, state: { ...parsed.data, teams: [], games: [], published: false },
-  });
-  if (error && (error.code !== "23505" || !await ownerTournament(id.data, owner))) return "Não foi possível criar o torneio.";
-  redirect("/app/torneios/" + id.data);
+  if (!parsed.success || !id.success || !uuid.safeParse(rankaId).success) return "Confira o ranka e os dados do torneio.";
+  if (!await associateTournament(id.data, rankaId, owner, { ...parsed.data, teams: [], games: [], published: false })) {
+    return "Não foi possível criar o torneio neste ranka.";
+  }
+  redirect(`/app/rankas/${rankaId}/torneios/${id.data}`);
+}
+
+export async function linkExistingTournament(rankaId: string, _previous: string, form: FormData) {
+  const owner = await requireUserId();
+  const id = uuid.safeParse(form.get("tournamentId"));
+  if (!id.success || !uuid.safeParse(rankaId).success) return "Selecione um torneio e um ranka válidos.";
+  if (!await associateTournament(id.data, rankaId, owner, null)) return "Não foi possível vincular o torneio a este ranka.";
+  redirect(`/app/rankas/${rankaId}/torneios/${id.data}`);
 }
 
 export async function readTournamentDevice(link: string) {

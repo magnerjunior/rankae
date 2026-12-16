@@ -11,7 +11,7 @@ import { MatchControl } from "./match-control";
 import { PublicGames, Results, TeamName } from "./results";
 import styles from "./tournament.module.css";
 
-export function TournamentWorkspace({ initial, link, serverNow }: { initial: TournamentSnapshot; link?: string; serverNow: number }) {
+export function TournamentWorkspace({ initial, link, rankaId, serverNow }: { initial: TournamentSnapshot; link?: string; rankaId?: string; serverNow: number }) {
   const router = useRouter();
   const [updated, setUpdated] = useState<{ snapshot: TournamentSnapshot; now: number } | null>(null);
   const [section, setSection] = useState(link || initial.state.games.length ? "games" : "teams");
@@ -85,7 +85,7 @@ export function TournamentWorkspace({ initial, link, serverNow }: { initial: Tou
   }
 
   return <main className={styles.page}>
-    {!link && <Link href="/app/torneios">← Torneios</Link>}
+    {!link && rankaId && <Link href={`/app/rankas/${rankaId}/torneios`}>← Torneios do ranka</Link>}
     <header className={styles.hero}><h1>{state.name}</h1>
       <p>{state.teamCount} equipes · Mata-mata · {state.first} + {state.second} min · Intervalo de {state.interval} min</p>
     </header>

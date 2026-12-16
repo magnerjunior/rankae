@@ -133,7 +133,7 @@ function money(cents: number) {
   }).format(cents / 100);
 }
 
-function Dashboard({ snapshot, playerActivity, schedule, trial, error, overview }: { overview?: RankaDayOverview; snapshot: RankaSnapshot; playerActivity?: PlayerActivity[]; schedule: RankaSchedule; trial?: TrialAccess; error?: string }) {
+function Dashboard({ snapshot, playerActivity, schedule, trial, error, overview, canManageTournaments }: { overview?: RankaDayOverview; snapshot: RankaSnapshot; playerActivity?: PlayerActivity[]; schedule: RankaSchedule; trial?: TrialAccess; error?: string; canManageTournaments?: boolean }) {
   const present = snapshot.attendance.filter(
     (entry) => entry.status === "present",
   ).length;
@@ -176,6 +176,7 @@ function Dashboard({ snapshot, playerActivity, schedule, trial, error, overview 
       />
       <Notice error={error} />
       {launch}
+      {canManageTournaments && <Link className="button button-secondary" href={`/app/rankas/${snapshot.id}/torneios`}>Torneios do ranka</Link>}
       {!sessionOpen && trial && !trial.ended && !trial.canStart && <p className="muted">Já há um dia de futebol registrado nesta conta hoje.</p>}
       {nextDate && <p className="muted">Próximo encontro previsto: {nextDate.split("-").reverse().join("/")}</p>}
       <div className="metric-grid quick-metrics">
@@ -1678,6 +1679,7 @@ export function RealRankaWorkspace({
   trial,
   teamTools,
   overview,
+  canManageTournaments,
   userId,
 }: {
   userId: string;
@@ -1699,6 +1701,7 @@ export function RealRankaWorkspace({
   trial?: TrialAccess;
   teamTools?: React.ReactNode;
   overview?: RankaDayOverview;
+  canManageTournaments?: boolean;
 }) {
   let content: React.ReactNode;
   if (active === "jogadores")
@@ -1719,7 +1722,7 @@ export function RealRankaWorkspace({
     );
   else if (active === "configuracoes")
     content = <><Rules snapshot={snapshot} success={success} error={error} canManageTeam={Boolean(teamTools)} />{teamTools}{inactivitySettings && <div className="settings-schedule" id="agenda"><RankaScheduleForm key={inactivitySettings.revision} schedule={schedule} action={saveRankaScheduleAction.bind(null, snapshot.id, inactivitySettings.revision)} requestId={randomUUID()} /></div>}</>;
-  else if (active === "inicio") content = <Dashboard snapshot={snapshot} playerActivity={playerActivity} schedule={schedule} trial={trial} error={error} overview={overview} />;
+  else if (active === "inicio") content = <Dashboard snapshot={snapshot} playerActivity={playerActivity} schedule={schedule} trial={trial} error={error} overview={overview} canManageTournaments={canManageTournaments} />;
   else
     content = (
       <Stats

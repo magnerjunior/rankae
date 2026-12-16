@@ -1,11 +1,12 @@
 "use client";
 
 import { useActionState, useRef } from "react";
-import { createTournament, unlockTournament } from "./actions";
+import { createTournament, linkExistingTournament, unlockTournament } from "./actions";
+import type { TournamentListEntry } from "@/data/supabase/tournament-repository";
 import styles from "./tournament.module.css";
 
-export function NewTournament() {
-  const [error, action, pending] = useActionState(createTournament, "");
+export function NewTournament({ rankaId }: { rankaId: string }) {
+  const [error, action, pending] = useActionState(createTournament.bind(null, rankaId), "");
   const id = useRef<string | null>(null);
   return <form action={(data) => {
     id.current ??= crypto.randomUUID();
@@ -23,6 +24,21 @@ export function NewTournament() {
       <label>Segundo tempo (min)<input type="number" name="second" min={1} max={120} defaultValue={15} required /></label>
     </div>
     <button disabled={pending}>Criar torneio</button>
+    {error && <p role="alert">{error}</p>}
+  </form>;
+}
+
+export function LinkExistingTournament({ rankaId, rankaName, tournaments }: {
+  rankaId: string; rankaName: string; tournaments: TournamentListEntry[];
+}) {
+  const [error, action, pending] = useActionState(linkExistingTournament.bind(null, rankaId), "");
+  return <form action={action} className={styles.panel}>
+    <h2>Vincular torneio existente</h2>
+    <label>Torneio sem ranka<select name="tournamentId" defaultValue="" required>
+      <option value="" disabled>Selecione</option>
+      {tournaments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+    </select></label>
+    <button disabled={pending}>Vincular a {rankaName}</button>
     {error && <p role="alert">{error}</p>}
   </form>;
 }
