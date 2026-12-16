@@ -32,7 +32,8 @@ function Lineup({ team, game, required, run, pending }: { team: Team; game: Game
     {team.players.map((player) => <label key={player.id} className={styles.check}>
       <input type="checkbox" checked={selection.includes(player.id)} onChange={(event) => setSelection(event.target.checked
         ? [...selection, player.id] : selection.filter((id) => id !== player.id))} />
-      {player.name} {player.position && "· " + positions[player.position]}
+      {player.name} {(game.plans?.[team.id]?.points[player.id]?.position || player.position)
+        && "· " + positions[game.plans?.[team.id]?.points[player.id]?.position || player.position]}
     </label>)}
     <button disabled={pending || selection.length !== required}>Salvar escalação</button>
   </form>;
@@ -45,8 +46,15 @@ function MatchEvents({ game, teams, run, pending }: { game: Game; teams: Team[];
   const field = teams.flatMap((team) => team.players.filter((item) => game.stints.some((stint) => stint.player === item.id && stint.until === null))
     .map((item) => ({ ...item, team: team.id, label: item.name + " · " + team.name })));
   const displayName = (id?: string) => teams.flatMap((team) => team.players).find((item) => item.id === id)?.name;
+  const pendingCount = game.events.filter((event) => !event.cancelled && !event.player && event.kind === "goal").length;
   return <section className={styles.panel}>
     <h3>Eventos da partida</h3>
+    {game.phase !== "done" && <>
+      <div className={styles.controls}>{teams.map((team) =>
+        <button className={styles.primary} key={team.id} disabled={pending}
+          onClick={() => void run({ kind: "quickGoal", game: game.id, team: team.id })}>+ Gol · {team.name}</button>)}</div>
+      {pendingCount > 0 && <p role="status">Gols com autoria pendente: {pendingCount}</p>}
+    </>}
     {game.phase !== "done" && <div className={styles.controls}>{(Object.keys(labels) as Incident["kind"][]).map((key) =>
       <button key={key} aria-pressed={type === key} onClick={() => { setType(type === key ? null : key); setPlayer(""); }}>
         {key === "yellow" || key === "red" ? "Cartão " : ""}{labels[key]}
@@ -72,7 +80,8 @@ function MatchEvents({ game, teams, run, pending }: { game: Game; teams: Team[];
     </form>}
     {!game.events.some((item) => !item.cancelled) && <p>Nenhum evento registrado.</p>}
     {game.events.filter((item) => !item.cancelled).slice().reverse().map((item) => <div className={styles.controls} key={item.id}>
-      <span>{formatClock(item.at)} · {labels[item.kind]} · {displayName(item.player)}
+      <span>{item.reportedAfter ? "Conferência" : formatClock(item.at)} · {labels[item.kind]} · {displayName(item.player) ??
+        (teams.find((team) => team.id === item.team)?.name ?? "") + " · Autoria pendente"}
         {item.dismissed && " · Expulsão"}
         {item.outcome && " · " + outcomes[item.outcome]}
         {item.assist && " · Assistência de " + displayName(item.assist)}
@@ -80,14 +89,39 @@ function MatchEvents({ game, teams, run, pending }: { game: Game; teams: Team[];
       {game.phase !== "done" && <button disabled={pending} onClick={() => {
         if (window.confirm("Corrigir este evento?")) void run({ kind: "undo", game: game.id, event: item.id });
       }}>Corrigir</button>}
+      {game.phase !== "done" && (item.kind === "goal" || item.outcome === "goal") && <details>
+        <summary>Autor e assistência</summary>
+        <GoalAttribution game={game.id} event={item} team={teams.find((team) => team.id === item.team ||
+          team.players.some((player) => player.id === item.player))} run={run} pending={pending} />
+      </details>}
     </div>)}
   </section>;
+}
+
+function GoalAttribution({ game, event, team, run, pending }: {
+  game: string; event: Incident; team?: Team; run: Run; pending: boolean;
+}) {
+  if (!team) return null;
+  return <form className={styles.grid} onSubmit={(submission) => {
+    submission.preventDefault();
+    const data = new FormData(submission.currentTarget);
+    void run({ kind: "attribution", game, event: event.id, player: String(data.get("player")),
+      assist: String(data.get("assist") || "") || undefined });
+  }}>
+    <label>Autor<select name="player" required defaultValue={event.player}><option value="">Selecione</option>
+      {team.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+    <label>Assistência<select name="assist" defaultValue={event.assist ?? ""}><option value="">Sem assistência</option>
+      {team.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+    <button disabled={pending}>Salvar autoria</button>
+  </form>;
 }
 
 function Subs({ team, game, run, pending }: { team: Team; game: Game; run: Run; pending: boolean }) {
   const [out, setOut] = useState("");
   const field = team.players.filter((item) => game.stints.some((stint) => stint.player === item.id && stint.until === null));
-  const bench = team.players.filter((item) => !field.includes(item) && !game.events.some((event) => event.player === item.id && event.dismissed && !event.cancelled));
+  const order = [...new Set([...(game.plans?.[team.id]?.bench ?? []), ...team.players.map((item) => item.id)])];
+  const bench = order.map((id) => team.players.find((item) => item.id === id)!).filter((item) =>
+    !field.includes(item) && !game.events.some((event) => event.player === item.id && event.dismissed && !event.cancelled));
   return <form className={styles.tile} onSubmit={async (event) => {
     event.preventDefault();
     const replacement = String(new FormData(event.currentTarget).get("replacement") ?? "");
@@ -153,12 +187,16 @@ export function MatchControl({ game, state, now, offset, pending, run, canConfig
         <button className={styles.primary} disabled={pending} onClick={() => {
           if (window.confirm("Avançar para a próxima etapa da partida?")) void run({ kind: "advance", game: game.id });
         }}>{game.phase === "first" ? "Ir para intervalo" : game.phase === "break" ? "Iniciar segundo tempo" : "Encerrar segundo tempo"}</button>
+        {game.phase !== "second" && <button disabled={pending} onClick={() => {
+          if (window.confirm("Encerrar a partida agora e conferir o resultado?")) void run({ kind: "end", game: game.id });
+        }}>Encerrar partida</button>}
       </div>}
       {game.phase === "review" && <form className={styles.controls} onSubmit={(event) => {
         event.preventDefault();
         const winner = String(new FormData(event.currentTarget).get("winner") ?? "");
         if (window.confirm("Confirmar o resultado e avançar no chaveamento?")) void run({ kind: "finish", game: game.id, winner: winner || undefined });
       }}>
+        <p>Confira o placar e os gols abaixo. Você pode registrar gols faltantes antes de confirmar.</p>
         {score[0] === score[1] && <label>Vencedor do desempate<select name="winner" required><option value="">Selecione</option>
           {known.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>}
         <button className={styles.primary} disabled={pending}>Confirmar resultado</button>

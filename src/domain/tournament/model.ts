@@ -9,17 +9,23 @@ export type Stint = { player: string; from: number; until: number | null };
 export type Incident = {
   id: string; kind: "goal" | "penalty" | "yellow" | "red"; player: string; assist?: string;
   outcome?: "goal" | "missed" | "saved"; keeper?: string; at: number; cancelled?: boolean; dismissed?: boolean;
+  team?: string; reportedAfter?: boolean;
 };
+export type FieldPoint = { x: number; y: number; position: Position };
+export type TeamPlan = { bench: string[]; points: Record<string, FieldPoint>; opponents: FieldPoint[] };
 export type Timing = { first: number; interval: number; second: number };
 export type Game = {
   id: string; name: string; order: number; sources: [Slot, Slot]; phase: "ready" | "first" | "break" | "second" | "review" | "done";
   started: number | null; elapsed: number; firstPlayed: number; stints: Stint[]; lineups: Record<string, string[]>;
   events: Incident[]; winner?: string; timing?: Timing;
+  plans?: Record<string, TeamPlan>;
+  lineupVersions?: Record<string, string>;
 };
 type Slot = { team: string } | { game: string; loser?: boolean } | null;
 export type Tournament = Timing & {
   name: string; teamCount: number; rosterSize: number; starters: number; teams: Team[]; games: Game[];
   published: boolean;
+  keeperAward?: string;
 };
 export function parseRoster(text: string) {
   return text.split(/\r?\n/).map((line) => line.trim().replace(/^\d+[.\-):\s]+/, "")).filter(Boolean)
@@ -79,7 +85,10 @@ export function played(tournament: Tournament, game: Game, now: number) {
 export function scores(tournament: Tournament, game: Game) {
   return participants(tournament, game).map((id) => game.events.filter((event) =>
     !event.cancelled && (event.kind === "goal" || event.outcome === "goal")
-    && tournament.teams.find((team) => team.id === id)?.players.some((player) => player.id === event.player)).length);
+    && id && eventTeam(tournament, event) === id).length);
+}
+export function eventTeam(tournament: Tournament, event: Incident) {
+  return event.team ?? tournament.teams.find((team) => team.players.some((player) => player.id === event.player))?.id;
 }
 export function statistics(tournament: Tournament, now: number) {
   const rows = tournament.teams.flatMap((team) => team.players.map((player) => ({
@@ -92,15 +101,45 @@ export function statistics(tournament: Tournament, now: number) {
       byPlayer.get(stint.player)!.ms += (stint.until ?? played(tournament, game, now)) - stint.from;
     }
     for (const event of game.events.filter((item) => !item.cancelled)) {
-      const row = byPlayer.get(event.player)!;
-      if (event.kind === "yellow") row.yellow++;
-      if (event.kind === "red") row.red++;
+      const row = byPlayer.get(event.player);
+      if (row && event.kind === "yellow") row.yellow++;
+      if (row && event.kind === "red") row.red++;
       if (event.keeper && event.outcome === "saved") byPlayer.get(event.keeper)!.saves++;
       if (event.kind !== "goal" && event.outcome !== "goal") continue;
-      row.goals++;
+      if (row) row.goals++;
       if (event.assist) byPlayer.get(event.assist)!.assists++;
       if (event.keeper) byPlayer.get(event.keeper)!.conceded++;
     }
   }
   return rows.sort((a, b) => b.goals - a.goals || b.assists - a.assists || a.name.localeCompare(b.name, "pt-BR"));
+}
+
+export function defensiveAwards(tournament: Tournament) {
+  const completed = tournament.games.filter((game) => game.phase === "done");
+  const defensive = tournament.teams.map((team) => {
+    const games = completed.filter((game) => participants(tournament, game).includes(team.id));
+    const conceded = games.reduce((total, game) => {
+      const [home, away] = scores(tournament, game);
+      return total + (participants(tournament, game)[0] === team.id ? away : home);
+    }, 0);
+    return { ...team, games: games.length, conceded };
+  }).filter((team) => team.games > 0);
+  const bestDefense = defensive.filter((team) => team.conceded === Math.min(...defensive.map((item) => item.conceded)));
+  const incomplete = new Set<string>();
+  for (const game of completed) {
+    for (const event of game.events) {
+      if (event.cancelled || event.keeper || (event.kind !== "goal" && event.outcome !== "goal")) continue;
+      const opponent = participants(tournament, game).find((team) => team !== eventTeam(tournament, event));
+      if (opponent) incomplete.add(opponent);
+    }
+  }
+  const incompleteKeepers = tournament.teams.filter((team) => incomplete.has(team.id)).flatMap((team) => team.players.map((p) => p.id));
+  const keepers = statistics({ ...tournament, games: completed }, 0).filter((row) => row.position === "GK");
+  const eligible = keepers.filter((row) => row.ms >= (tournament.first + tournament.second) * 60_000
+    && !incompleteKeepers.includes(row.id));
+  const best = eligible.reduce<(typeof eligible)[number] | undefined>((current, row) =>
+    !current || row.conceded * current.ms < current.conceded * row.ms ? row : current, undefined);
+  const bestKeepers = tournament.keeperAward ? keepers.filter((row) => row.id === tournament.keeperAward)
+    : best ? eligible.filter((row) => row.conceded * best.ms === best.conceded * row.ms) : [];
+  return { bestDefense, bestKeepers };
 }

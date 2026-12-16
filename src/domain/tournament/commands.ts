@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { elapsed, duration, makeBracket, participants, played, positions, scores, type Tournament } from "./model";
+import { elapsed, duration, eventTeam, makeBracket, participants, played, positions, scores, type Tournament } from "./model";
 
 const id = z.uuid();
 const name = z.string().trim().min(2).max(100);
@@ -15,16 +15,25 @@ const team = z.object({
   players: z.array(z.object({ id, name, position: z.enum(Object.keys(positions) as (keyof typeof positions)[]) })).min(1).max(30),
 });
 const gameId = z.string().regex(/^\d{1,2}$/);
+const point = z.object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100),
+  position: z.enum(Object.keys(positions) as (keyof typeof positions)[]) });
 export const command = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("settings"), settings: setup }),
   z.object({ kind: z.literal("team"), team }),
+  z.object({ kind: z.literal("bulkTeams"), teams: z.array(team).min(1).max(16) }),
   z.object({ kind: z.literal("removeTeam"), team: id }),
   z.object({ kind: z.literal("bracket"), teams: z.array(id).min(2).max(16), manual: z.boolean() }),
   z.object({ kind: z.literal("publish"), value: z.boolean() }),
+  z.object({ kind: z.literal("keeperAward"), player: id.nullable() }),
   z.object({ kind: z.literal("order"), game: gameId, order: z.number().int().min(1).max(16) }),
   z.object({ kind: z.literal("timing"), game: gameId, timing }),
   z.object({ kind: z.literal("lineup"), game: gameId, team: id, players: z.array(id).min(1).max(30) }),
-  z.object({ kind: z.enum(["start", "pause", "resume", "advance"]), game: gameId }),
+  z.object({ kind: z.literal("plan"), game: gameId, team: id, base: id.nullable(),
+    players: z.array(id).min(1).max(30),
+    plan: z.object({ bench: z.array(id).max(30), points: z.record(id, point), opponents: z.array(point).max(30) }) }),
+  z.object({ kind: z.enum(["start", "pause", "resume", "advance", "end"]), game: gameId }),
+  z.object({ kind: z.literal("quickGoal"), game: gameId, team: id }),
+  z.object({ kind: z.literal("attribution"), game: gameId, event: id, player: id, assist: id.optional() }),
   z.object({ kind: z.literal("finish"), game: gameId, winner: id.optional() }),
   z.object({ kind: z.literal("switch"), game: gameId, out: id, in: id }),
   z.object({ kind: z.literal("incident"), game: gameId, type: z.enum(["goal", "penalty", "yellow", "red"]),
@@ -32,6 +41,14 @@ export const command = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("undo"), game: gameId, event: id }),
 ]);
 export type Command = z.infer<typeof command>;
+export type TeamRole = "captain" | "bench";
+export function canTeamCommand(state: Tournament, role: TeamRole, teamId: string, action: Command) {
+  if (role === "captain") return action.kind === "plan" && action.team === teamId;
+  if (action.kind === "switch") return Boolean(state.teams.find((team) => team.id === teamId)?.players.some((p) => p.id === action.out));
+  if (action.kind !== "attribution") return false;
+  const event = state.games.find((game) => game.id === action.game)?.events.find((item) => item.id === action.event);
+  return Boolean(event && !event.player && eventTeam(state, event) === teamId);
+}
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
@@ -40,6 +57,14 @@ export function transition(current: Tournament, action: Command, now: number, ev
   const state = structuredClone(current);
   if (action.kind === "publish") {
     state.published = action.value;
+    return state;
+  }
+  if (action.kind === "keeperAward") {
+    check(state.games.length && state.games.every((game) => game.phase === "done"), "Finalize as partidas antes da premiação.");
+    check(!action.player || state.teams.some((team) => team.players.some((p) => p.id === action.player && p.position === "GK")),
+      "Selecione um goleiro inscrito.");
+    if (action.player) state.keeperAward = action.player;
+    else delete state.keeperAward;
     return state;
   }
   const begun = state.games.some((game) => game.phase !== "ready");
@@ -51,7 +76,11 @@ export function transition(current: Tournament, action: Command, now: number, ev
       "Reduza os elencos na aba Equipes antes de diminuir o limite de atletas.");
     if (settings.teamCount !== state.teamCount) state.games = [];
     if (settings.starters !== state.starters) {
-      for (const game of state.games) game.lineups = {};
+      for (const game of state.games) {
+        for (const team of Object.keys(game.lineups)) (game.lineupVersions ??= {})[team] = eventId;
+        game.lineups = {};
+        delete game.plans;
+      }
     }
     return { ...state, ...settings };
   }
@@ -74,8 +103,17 @@ export function transition(current: Tournament, action: Command, now: number, ev
     check(new Set(ids).size === ids.length, "Atletas duplicados.");
     if (index < 0) state.teams.push(action.team);
     else state.teams[index] = action.team;
-    for (const game of state.games) delete game.lineups[action.team.id];
+    for (const game of state.games) {
+      delete game.lineups[action.team.id];
+      if (game.plans) delete game.plans[action.team.id];
+      (game.lineupVersions ??= {})[action.team.id] = eventId;
+    }
     return state;
+  }
+  if (action.kind === "bulkTeams") {
+    check(new Set(action.teams.map((team) => team.id)).size === action.teams.length
+      && action.teams.every((team) => !state.teams.some((item) => item.id === team.id)), "A importação deve adicionar equipes novas.");
+    return action.teams.reduce((draft, team) => transition(draft, { kind: "team", team }, now, eventId), state);
   }
   if (action.kind === "bracket") {
     check(!begun, "O chaveamento já está em andamento.");
@@ -106,7 +144,7 @@ export function transition(current: Tournament, action: Command, now: number, ev
   } else if (action.kind === "timing") {
     check(game.phase === "ready", "Ajuste os tempos antes de iniciar a partida.");
     game.timing = action.timing;
-  } else if (action.kind === "lineup") {
+  } else if (action.kind === "lineup" || action.kind === "plan") {
     const roster = state.teams.find((team) => team.id === action.team)?.players;
     check(game.phase === "ready" && sides.includes(action.team) && roster, "Escalação indisponível.");
     check(action.players.length === state.starters && new Set(action.players).size === action.players.length
@@ -114,6 +152,14 @@ export function transition(current: Tournament, action: Command, now: number, ev
       && roster.filter((player) => player.position === "GK" && action.players.includes(player.id)).length === 1,
       "Selecione o número de titulares configurado, com exatamente um goleiro.");
     game.lineups[action.team] = action.players;
+    if (action.kind === "plan") {
+      check((game.lineupVersions?.[action.team] ?? null) === action.base, "Outra pessoa alterou a escalação. Reabra a partida para revisar.");
+      const { bench, points } = action.plan;
+      check(new Set(bench).size === bench.length && bench.every((id) => !action.players.includes(id) && roster.some((p) => p.id === id))
+        && Object.keys(points).length === action.players.length && action.players.every((id) => points[id]), "Confira as posições e a ordem do banco.");
+      (game.plans ??= {})[action.team] = action.plan;
+    } else if (game.plans) delete game.plans[action.team];
+    (game.lineupVersions ??= {})[action.team] = eventId;
   } else if (action.kind === "start") {
     const next = state.games.filter((item) => item.phase !== "done").sort((a, b) => a.order - b.order)[0];
     check(next?.id === game.id && game.phase === "ready" && sides.every((id) => id && game.lineups[id]), "Escale os dois times e respeite a ordem dos jogos.");
@@ -127,6 +173,12 @@ export function transition(current: Tournament, action: Command, now: number, ev
   } else if (action.kind === "resume") {
     check(onField && game.started === null && game.elapsed < duration(state, game), "O tempo precisa estar pausado e ter saldo.");
     game.started = now;
+  } else if (action.kind === "end") {
+    check(onField || game.phase === "break", "Partida indisponível para encerramento.");
+    game.firstPlayed = matchTime;
+    game.elapsed = 0;
+    game.started = null;
+    game.phase = "review";
   } else if (action.kind === "advance") {
     check(onField || game.phase === "break", "O jogo não está entre tempos.");
     if (game.phase === "first") {
@@ -162,6 +214,21 @@ export function transition(current: Tournament, action: Command, now: number, ev
       "Troque goleiro por goleiro e jogador de linha por jogador de linha.");
     outgoing.until = matchTime;
     game.stints.push({ player: incoming.id, from: matchTime, until: null });
+  } else if (action.kind === "quickGoal") {
+    check((onField || game.phase === "break" || game.phase === "review") && sides.includes(action.team), "Escolha uma equipe desta partida.");
+    check(game.events.length < 500, "Limite de eventos da partida atingido.");
+    const opponent = state.teams.find((team) => sides.includes(team.id) && team.id !== action.team);
+    const keeper = game.phase === "review" ? undefined : opponent?.players.find((p) => p.position === "GK" && open(p.id))?.id;
+    game.events.push({ id: eventId, kind: "goal", team: action.team, player: "", at: matchTime, keeper,
+      reportedAfter: game.phase === "review" });
+  } else if (action.kind === "attribution") {
+    const event = game.events.find((item) => item.id === action.event && !item.cancelled);
+    check(game.phase !== "done" && event && (event.kind === "goal" || event.outcome === "goal"), "Gol indisponível para atribuição.");
+    const team = eventTeam(state, event);
+    check(team && teamOf(action.player)?.id === team && (!action.assist
+      || (action.assist !== action.player && teamOf(action.assist)?.id === team)), "Use atletas inscritos na equipe que marcou.");
+    event.player = action.player;
+    event.assist = action.assist;
   } else if (action.kind === "incident") {
     const player = open(action.player);
     const team = teamOf(action.player);

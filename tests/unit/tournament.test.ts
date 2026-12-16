@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
-import { command, setup, transition, type Command } from "../../src/domain/tournament/commands";
-import { elapsed, makeBracket, parseRoster, participants, scores, statistics, type Tournament } from "../../src/domain/tournament/model";
+import { canTeamCommand, command, setup, transition, type Command } from "../../src/domain/tournament/commands";
+import { defensiveAwards, elapsed, makeBracket, parseRoster, participants, scores, statistics, type Tournament } from "../../src/domain/tournament/model";
+import { parseTeams } from "../../src/domain/tournament/bulk-import";
 
 function fixture() {
   const teams = ["A", "B", "C", "D"].map((name) => ({
@@ -14,6 +15,53 @@ function fixture() {
 }
 
 describe("torneio", () => {
+  it("importa blocos com a primeira pessoa de cada equipe como goleiro", () => {
+    const parsed = parseTeams("Time: Azul\n1. João\n2. Ana\n\n[Verde]\n1. Bia\n2. Pedro");
+    expect(parsed.map((team) => team.name)).toEqual(["Azul", "Verde"]);
+    expect(parsed.map((team) => team.players.map((p) => p.position))).toEqual([["GK", ""], ["GK", ""]]);
+  });
+
+  it("isola as permissões das equipes e atribui gols da revisão sem alterar o placar", () => {
+    const { state, teams } = fixture();
+    const [home, away] = teams;
+    let current = state;
+    const run = (action: Command, at = 0, key = randomUUID()) => { current = transition(current, action, at, key); };
+    const points = Object.fromEntries(home.players.slice(0, 3).map((player) => [player.id, { x: 50, y: 50, position: player.position }]));
+    const plan: Command = { kind: "plan", game: "1", team: home.id, base: null, players: home.players.slice(0, 3).map((p) => p.id),
+      plan: { bench: [home.players[3].id], points, opponents: [{ x: 20, y: 30, position: "" }] } };
+    expect(canTeamCommand(current, "captain", away.id, plan)).toBe(false);
+    expect(canTeamCommand(current, "captain", home.id, plan)).toBe(true);
+    expect(canTeamCommand(current, "bench", home.id, plan)).toBe(false);
+    run(plan);
+    expect(() => run(plan)).toThrow(/Outra pessoa alterou/);
+    expect(current.games[0].plans?.[home.id]?.bench).toEqual([home.players[3].id]);
+    run({ kind: "lineup", game: "1", team: away.id, players: away.players.slice(0, 3).map((p) => p.id) });
+    run({ kind: "start", game: "1" });
+    run({ kind: "pause", game: "1" }, 3_000);
+    run({ kind: "resume", game: "1" }, 10_000);
+    const change: Command = { kind: "switch", game: "1", out: home.players[1].id, in: home.players[3].id };
+    expect(canTeamCommand(current, "bench", away.id, change)).toBe(false);
+    run(change, 12_000);
+    expect(() => run(change, 12_000)).toThrow();
+    run({ kind: "end", game: "1" }, 20_000);
+    const goal = randomUUID();
+    const quick: Command = { kind: "quickGoal", game: "1", team: home.id };
+    expect(canTeamCommand(current, "bench", home.id, quick)).toBe(false);
+    run(quick, 20_000, goal);
+    expect(scores(current, current.games[0])).toEqual([1, 0]);
+    const credit: Command = { kind: "attribution", game: "1", event: goal, player: home.players[1].id, assist: home.players[3].id };
+    expect(canTeamCommand(current, "bench", away.id, credit)).toBe(false);
+    expect(canTeamCommand(current, "bench", home.id, credit)).toBe(true);
+    expect(() => run({ ...credit, player: away.players[1].id }, 20_000)).toThrow(/equipe que marcou/);
+    run(credit, 20_000);
+    expect(canTeamCommand(current, "bench", home.id, credit)).toBe(false);
+    expect(scores(current, current.games[0])).toEqual([1, 0]);
+    run({ kind: "finish", game: "1" }, 20_000);
+    expect(statistics(current, 20_000).find((r) => r.id === home.players[1].id)?.goals).toBe(1);
+    expect(defensiveAwards(current).bestKeepers).toEqual([]);
+    expect(defensiveAwards(current).bestDefense[0].id).toBe(home.id);
+  });
+
   it("mantém numeração separada da escalação e reconhece GK", () => {
     expect(parseRoster("1. GK - Ana\n2- João\n03) Bia")).toEqual([
       { name: "Ana", position: "GK" }, { name: "João", position: "" }, { name: "Bia", position: "" },

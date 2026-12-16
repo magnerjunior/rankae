@@ -17,7 +17,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (error) throw new Error("Não foi possível carregar o torneio.");
   if (!data) notFound();
   const state = data.state as Tournament;
-  const published = { ...state, games: state.games.map((game) => game.phase === "done" ? game : { ...game, events: [], stints: [], lineups: {} }) };
+  const published = { ...state, games: state.games.map((game) => ({
+    ...game, plans: undefined, lineupVersions: undefined, lineups: {},
+    events: game.phase === "done" ? game.events : [],
+    stints: game.phase === "done" ? game.stints : [],
+  })) };
   return <main className={styles.page}>
     <header className={styles.hero}><h1>{state.name}</h1><p>Chaveamento, resultados confirmados e estatísticas.</p></header>
     <PublicGames state={published} />

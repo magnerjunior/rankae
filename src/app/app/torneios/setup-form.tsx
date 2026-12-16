@@ -12,7 +12,7 @@ export function TournamentFields({ initial }: { initial?: Tournament }) {
     <div className={styles.grid}>
       <label>Equipes<input type="number" name="teamCount" min={2} max={16} defaultValue={initial?.teamCount ?? 4} required /></label>
       <label>Limite de atletas no elenco<input type="number" name="rosterSize" min={1} max={30} defaultValue={initial?.rosterSize ?? 8} required /></label>
-      <label>Titulares por equipe<input type="number" name="starters" min={1} max={30} defaultValue={initial?.starters ?? 5} required /></label>
+      <label>Titulares por equipe<input type="number" name="starters" min={1} max={30} defaultValue={initial?.starters ?? 7} required /></label>
       <label>Primeiro tempo (min)<input type="number" name="first" min={1} max={120} defaultValue={initial?.first ?? 15} required /></label>
       <label>Intervalo (min)<input type="number" name="interval" min={0} max={60} defaultValue={initial?.interval ?? 5} required /></label>
       <label>Segundo tempo (min)<input type="number" name="second" min={1} max={120} defaultValue={initial?.second ?? 15} required /></label>

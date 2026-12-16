@@ -7,6 +7,7 @@ import type { TournamentSnapshot } from "@/data/supabase/tournament-repository";
 import type { Command } from "@/domain/tournament/commands";
 import { shareTournament, updateTournament } from "./actions";
 import { TournamentFields } from "./setup-form";
+import { BulkTeams, TeamCredentials } from "./team-setup-tools";
 import { ManualDraw, TeamEditor } from "./team-editor";
 import { MatchControl } from "./match-control";
 import { PublicGames, Results, TeamName } from "./results";
@@ -42,6 +43,14 @@ export function TournamentWorkspace({ initial, link, rankaId, serverNow }: { ini
   const current = ordered.find((game) => game.id === selectedGame) ?? ordered.find((game) => game.phase !== "done") ?? ordered.at(-1);
   const publicPath = "/torneio/" + id;
   const Container = link ? "main" : "section";
+
+  useEffect(() => {
+    if (section !== "games") return;
+    const interval = window.setInterval(() => {
+      if (!document.hidden && !locked.current && !document.activeElement?.matches("input, select, textarea")) router.refresh();
+    }, 4000);
+    return () => window.clearInterval(interval);
+  }, [router, section]);
 
   async function run(action: Command) {
     if (locked.current) return false;
@@ -145,6 +154,8 @@ export function TournamentWorkspace({ initial, link, rankaId, serverNow }: { ini
       </section>
       {editing && !started && <TeamEditor key={editing} team={state.teams.find((team) => team.id === editing)}
         count={state.rosterSize} run={run} pending={pending} close={() => setEditing(undefined)} />}
+      {!started && state.teams.length < state.teamCount &&
+        <BulkTeams existing={state.teams} slots={state.teamCount - state.teams.length} rosterSize={state.rosterSize} pending={pending} run={run} />}
     </>}
     {section === "games" && <>
       {!link && !started && <section className={styles.panel}><h2>Chaveamento</h2>
@@ -180,8 +191,29 @@ export function TournamentWorkspace({ initial, link, rankaId, serverNow }: { ini
         <PublicGames state={state} />
       </>}
     </>}
-    {section === "stats" && <Results state={state} now={viewTime} />}
+    {section === "stats" && <>
+      <Results state={state} now={viewTime} />
+      {!link && !!state.games.length && state.games.every((game) => game.phase === "done") &&
+        <form className={styles.panel} onSubmit={(event) => {
+          event.preventDefault();
+          const id = String(new FormData(event.currentTarget).get("keeper") || "");
+          void run({ kind: "keeperAward", player: id || null });
+        }}>
+          <h3>Premiação do goleiro</h3>
+          <label>Melhor goleiro<select name="keeper" defaultValue={state.keeperAward ?? ""}>
+            <option value="">Usar o critério por tempo em campo</option>
+            {state.teams.flatMap((team) => team.players.filter((p) => p.position === "GK").map((p) =>
+              <option key={p.id} value={p.id}>{p.name} · {team.name}</option>))}
+          </select></label>
+          <button disabled={pending}>Salvar premiação</button>
+        </form>}
+    </>}
     {section === "share" && !link && <>
+      <section className={styles.panel}><h2>Acessos das equipes</h2>
+        <p>O capitão prepara a escalação e a tática. O acesso do time acompanha a partida, registra trocas e informa quem fez os gols marcados pela mesa.</p>
+        <p>Gerar outro link para a mesma função encerra o acesso anterior.</p>
+        <TeamCredentials tournament={id} teams={state.teams} />
+      </section>
       <section className={styles.panel}><h2>Resultados públicos</h2>
         <p>O link exibe nomes esportivos e estatísticas das partidas confirmadas. Compartilhe com os participantes cientes da publicação.</p>
         <button disabled={pending} onClick={() => void run({ kind: "publish", value: !state.published })}>

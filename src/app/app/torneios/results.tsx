@@ -1,4 +1,4 @@
-import { participants, scores, statistics, type Team, type Tournament } from "@/domain/tournament/model";
+import { defensiveAwards, participants, scores, statistics, type Team, type Tournament } from "@/domain/tournament/model";
 import styles from "./tournament.module.css";
 
 export function TeamName({ team, placeholder }: { team?: Team; placeholder?: string }) {
@@ -11,11 +11,13 @@ export function TeamName({ team, placeholder }: { team?: Team; placeholder?: str
 
 export function Results({ state, now }: { state: Tournament; now: number }) {
   const rows = statistics(state, now);
+  const finished = !!state.games.length && state.games.every((game) => game.phase === "done");
+  const { bestDefense, bestKeepers } = defensiveAwards(state);
+  const highScore = Math.max(0, ...rows.map((row) => row.goals));
+  const topScorers = highScore ? rows.filter((row) => row.goals === highScore) : [];
   const summary = [
-    { title: "Artilharia", values: rows.map((row) => ({ name: row.name, value: row.goals })), lowest: false },
     { title: "Assistências", values: rows.map((row) => ({ name: row.name, value: row.assists })), lowest: false },
     { title: "Participações em gols", values: rows.map((row) => ({ name: row.name, value: row.goals + row.assists })), lowest: false },
-    { title: "Goleiro menos vazado", values: rows.filter((row) => row.position === "GK" && row.ms > 0).map((row) => ({ name: row.name, value: row.conceded })), lowest: true },
     { title: "Mais tempo em campo", values: rows.map((row) => ({ name: row.name, value: Math.floor(row.ms / 1000) })), lowest: false },
   ];
   const final = state.games.find((item) => item.name === "Final");
@@ -27,6 +29,22 @@ export function Results({ state, now }: { state: Tournament; now: number }) {
       <div>Campeão <strong><TeamName team={team(final.winner)} /></strong></div>
       <div>Vice-campeão <strong><TeamName team={team(participants(state, final).find((id) => id !== final.winner))} /></strong></div>
       {third?.winner && <div>Terceiro lugar <strong><TeamName team={team(third.winner)} /></strong></div>}
+    </div>}
+    <div className={styles.grid}>
+      <div className={styles.tile}><h3>{finished ? "Premiação de artilharia" : "Artilharia"}</h3>
+        <strong>{topScorers.map((row) => row.name).join(", ") || "—"}</strong>
+        {highScore > 0 && <span>{highScore} gol(s)</span>}
+      </div>
+    </div>
+    {finished && <div className={styles.grid}>
+      <div className={styles.tile}><h3>Melhor goleiro</h3>
+        <strong>{bestKeepers.map((row) => row.name).join(", ") || "Aguardando definição"}</strong>
+        <span>{state.keeperAward ? "Escolha da organização" : "Menor taxa de gols sofridos por tempo em campo, com minutagem mínima e registros completos."}</span>
+      </div>
+      <div className={styles.tile}><h3>Defesa menos vazada</h3>
+        {bestDefense.map((team) => <p key={team.id}><strong>{team.name}</strong> · {team.conceded} gols sofridos em {team.games} jogo(s)
+          {" · "}{(team.conceded / team.games).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} por jogo</p>)}
+      </div>
     </div>}
     <div className={styles.grid}>
       {summary.map(({ title, values, lowest }) => {

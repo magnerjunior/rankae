@@ -48,7 +48,7 @@ export async function updateTournament(ref: { id: string; delegated: boolean }, 
   const action = parsed.data;
   const owner = ref.delegated ? null : await requireUserId();
   const token = ref.delegated ? (await cookies()).get(cookieName)?.value : null;
-  if (ref.delegated && (!token || ["settings", "team", "removeTeam", "bracket", "publish", "order", "timing"].includes(action.kind))) {
+  if (ref.delegated && (!token || ["settings", "team", "bulkTeams", "removeTeam", "plan", "bracket", "publish", "keeperAward", "order", "timing"].includes(action.kind))) {
     return { error: "Esta operação exige acesso do organizador." };
   }
   const snapshot = owner ? await ownerTournament(ref.id, owner) : await deviceTournament(ref.id, token!);

@@ -490,3 +490,12 @@ Leituras independentes do snapshot são realizadas em paralelo, mantendo RLS e s
 - Antes do primeiro jogo, o dono pode alterar nome, quantidade de equipes, limite de elenco, titulares e tempos gerais. Elencos podem ser salvos abaixo do limite, desde que tenham goleiro. A escalação continua exigindo a quantidade configurada de titulares e um único goleiro.
 - Alterar a quantidade de equipes exige remontar o chaveamento. Alterar apenas o número de titulares limpa as escalações existentes. Mudar as durações gerais preserva as durações personalizadas em partidas. Após o primeiro jogo começar, mudanças de tempos ficam disponíveis nas partidas que ainda estão no pré-jogo.
 - O atalho Torneios aparece no topo e na navegação inferior de cada ranka que o dono pode administrar, incluindo a lista e as partidas de seu torneio. O acesso da mesa por PIN continua separado da administração.
+
+
+## Capitão, banco e conferência de torneios
+
+- Capitão e banco têm credenciais por equipe e por torneio, separadas do PIN da mesa. O servidor guarda hash das senhas e sessões revogáveis de 24 horas, com bloqueio após tentativas inválidas. O quadro tático é privado para aquela equipe e a organização. A projeção do adversário passa apenas nome e placar e as peças de simulação são genéricas.
+- A mesa pode lançar um gol pela equipe e completar autoria e assistência no jogo ou na conferência. O banco pode completar somente gols pendentes do próprio time. A revisão aceita atletas inscritos, incluindo reservas. Minutagem usa apenas as entradas e saídas registradas, e gols sem autoria contam no placar.
+- Formato inicial da importação: nome na primeira linha, um atleta por linha, uma linha em branco entre times. O primeiro atleta vira goleiro. A prévia é obrigatória e o salvamento é atômico.
+- A premiação usa resultados confirmados. O goleiro automático é escolhido pela taxa de gols sofridos entre goleiros com a minutagem mínima do torneio e registros de gols sofridos completos. O dono pode definir o goleiro na premiação final.
+- Para reproduzir, crie quatro equipes e o chaveamento, gere os dois links para uma delas e abra em sessões distintas. Defina titulares e arraste peças pelo capitão. Inicie pela mesa, pause e retome, registre um gol sem autor e atribua-o pelo banco. Registre uma troca pelo banco, confira o placar e confirme o resultado depois de encerrar. Revogue um link e confira o bloqueio da sessão anterior.
