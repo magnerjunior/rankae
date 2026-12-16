@@ -466,3 +466,13 @@ Leituras independentes do snapshot são realizadas em paralelo, mantendo RLS e s
 - O acesso à quadra é temporário, condicionado a um link aleatório e a um PIN. A primeira validação salva um identificador no navegador. O dono pode revogar o acesso, que também termina junto com o encontro ou em 24 horas. O link permite operações de jogo somente na sessão vinculada e identifica seu uso na auditoria.
 - Após a formação inicial, jogadores de linha que chegam entram no primeiro time da espera com vaga. A tela de times também pode registrar a chegada e direcionar a pessoa a um time. O novo sorteio age apenas sobre os times da espera escolhidos.
 - O modo padrão sorteia os dois primeiros times. Há opções para sortear toda a lista ou sortear separadamente cada bloco de dois times, respeitando a ordem de chegada entre os blocos.
+
+
+## Torneios mata-mata
+
+- O módulo tem elencos próprios e acesso do dono da conta. Aceita 2 a 16 equipes com folgas quando necessário e disputa de terceiro quando há duas semifinais disputadas. Empate exige informar qual equipe venceu o desempate externo ao placar.
+- A quantidade de titulares inclui o goleiro. GK na lista marca a posição, e cada partida tem escalação e substituições próprias. Depois do primeiro jogo começar, os elencos ficam fixos para preservar o histórico.
+- O persistidor usa uma linha por torneio com o estado validado pelo domínio no servidor, revisão otimista e registro de idempotência. As tabelas não dão acesso ao cliente autenticado ou anônimo. Os procedimentos são acessíveis somente ao servidor com SUPABASE_SECRET_KEY.
+- A mesa tem link aleatório, PIN com bloqueio após cinco erros, cookie de dispositivo e validade máxima de 24 horas. Pode escalar, cronometrar e registrar eventos somente no torneio vinculado. Gerar outro link revoga sessões existentes.
+- A página pública é opcional e exibe nomes esportivos, chaveamento e dados das partidas confirmadas. O goleiro menos vazado é calculado pelo total de gols sofridos entre goleiros com tempo em campo. Empates nas estatísticas são exibidos juntos.
+- Para reproduzir em desenvolvimento ou staging, aplique a migração 20261216163406 e configure a chave secreta apenas no servidor. Entre em Meus rankas → Torneios e crie quatro equipes. Importe os elencos com GK, defina a ordem, escale as duas equipes e registre eventos. Confira o resultado em uma segunda janela, tanto pela mesa com PIN quanto pela página pública após publicar. Revogue o acesso e atualize a janela da mesa para conferir o bloqueio.
