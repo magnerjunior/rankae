@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { positions, type FieldPoint, type Position, type TeamPlan } from "@/domain/tournament/model";
 import type { Command } from "@/domain/tournament/commands";
+import { lowercaseUsername } from "@/domain/tournament/credentials";
 import type { TeamView } from "@/server/tournament-team-access";
 import { unlockTeamAccess, updateTeamAccess } from "./team-actions";
 import { formatClock, TeamName } from "./results";
@@ -12,8 +13,9 @@ export function GuestLogin({ link }: { link: string }) {
   const [error, submit, pending] = useActionState(unlockTeamAccess.bind(null, link), "");
   return <main className={styles.page}><form className={styles.panel} action={submit}>
     <h1>Acesso da equipe</h1>
-    <label>Usuário<input name="username" autoComplete="username" required /></label>
-    <label>Senha<input name="password" type="password" autoComplete="current-password" required /></label>
+    <label>Usuário<input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
+      onInput={(event) => { event.currentTarget.value = lowercaseUsername(event.currentTarget.value); }} required /></label>
+    <label>PIN ou senha anterior<input name="password" type="password" autoComplete="current-password" required /></label>
     <button className={styles.primary} disabled={pending}>Entrar</button>
     {error && <p role="alert">{error}</p>}
   </form></main>;

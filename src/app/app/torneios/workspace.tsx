@@ -8,6 +8,7 @@ import type { Command } from "@/domain/tournament/commands";
 import { shareTournament, updateTournament } from "./actions";
 import { TournamentFields } from "./setup-form";
 import { BulkTeams, TeamCredentials } from "./team-setup-tools";
+import { TournamentGuides } from "./guide-copy";
 import { ManualDraw, TeamEditor } from "./team-editor";
 import { MatchControl } from "./match-control";
 import { PublicGames, Results, TeamName } from "./results";
@@ -209,6 +210,7 @@ export function TournamentWorkspace({ initial, link, rankaId, serverNow }: { ini
         </form>}
     </>}
     {section === "share" && !link && <>
+      <TournamentGuides name={state.name} starters={state.starters} />
       <section className={styles.panel}><h2>Acessos das equipes</h2>
         <p>O capitão prepara a escalação e a tática. O acesso do time acompanha a partida, registra trocas e informa quem fez os gols marcados pela mesa.</p>
         <p>Gerar outro link para a mesma função encerra o acesso anterior.</p>

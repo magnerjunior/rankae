@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { shareTeamAccess } from "./team-actions";
 import type { Team } from "@/domain/tournament/model";
 import { parseTeams } from "@/domain/tournament/bulk-import";
+import { lowercaseUsername } from "@/domain/tournament/credentials";
 import type { Command, TeamRole } from "@/domain/tournament/commands";
 import styles from "./tournament.module.css";
 
@@ -21,8 +22,11 @@ function CredentialForm({ tournament, team, role, title }: { tournament: string;
   const [copied, setCopied] = useState(false);
   return <form action={submit} className={styles.panel}>
     <h3>{title}</h3>
-    <label>Usuário<input name="username" autoComplete="off" minLength={3} maxLength={40} placeholder="Ex.: equipe.azul" required /></label>
-    <label>Senha<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={72} required /></label>
+    <label>Usuário<input name="username" autoComplete="off" autoCapitalize="none" spellCheck={false}
+      onInput={(event) => { event.currentTarget.value = lowercaseUsername(event.currentTarget.value); }}
+      minLength={3} maxLength={40} placeholder="Ex.: equipe.azul" required /></label>
+    <label>PIN de quatro números<input name="password" type="password" inputMode="numeric" autoComplete="new-password"
+      pattern="[0-9]{4}" minLength={4} maxLength={4} required /></label>
     <div className={styles.controls}>
       <button disabled={pending}>Gerar link</button>
       <button disabled={pending} name="mode" value="revoke" formNoValidate onClick={(event) => {

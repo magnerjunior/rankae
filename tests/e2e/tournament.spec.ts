@@ -28,5 +28,5 @@ test("link da equipe exige credenciais e protege o painel de leitura", async ({ 
   await page.goto(path, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Acesso da equipe" })).toBeVisible();
   await expect(page.getByLabel("Usuário")).toBeVisible();
-  await expect(page.getByLabel("Senha")).toHaveAttribute("type", "password");
+  await expect(page.getByLabel("PIN ou senha anterior")).toHaveAttribute("type", "password");
 });

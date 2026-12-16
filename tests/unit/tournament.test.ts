@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { canTeamCommand, command, setup, transition, type Command } from "../../src/domain/tournament/commands";
 import { defensiveAwards, elapsed, makeBracket, parseRoster, participants, scores, statistics, type Tournament } from "../../src/domain/tournament/model";
 import { parseTeams } from "../../src/domain/tournament/bulk-import";
+import { teamLoginPassword, teamPin, teamUsername } from "../../src/domain/tournament/credentials";
 
 function fixture() {
   const teams = ["A", "B", "C", "D"].map((name) => ({
@@ -15,6 +16,14 @@ function fixture() {
 }
 
 describe("torneio", () => {
+  it("normaliza o usuário e aceita exatamente quatro números em novos acessos", () => {
+    expect(teamUsername.parse(" Equipe.AZUL ")).toBe("equipe.azul");
+    expect(teamPin.parse("0074")).toBe("0074");
+    for (const value of ["123", "12345", "12ab", " 1234"]) {
+      expect(teamPin.safeParse(value).success).toBe(false);
+    }
+    expect(teamLoginPassword.safeParse("CredencialAnterior2026").success).toBe(true);
+  });
   it("importa blocos com a primeira pessoa de cada equipe como goleiro", () => {
     const parsed = parseTeams("Time: Azul\n1. João\n2. Ana\n\n[Verde]\n1. Bia\n2. Pedro");
     expect(parsed.map((team) => team.name)).toEqual(["Azul", "Verde"]);

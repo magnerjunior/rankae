@@ -499,3 +499,9 @@ Leituras independentes do snapshot são realizadas em paralelo, mantendo RLS e s
 - Formato inicial da importação: nome na primeira linha, um atleta por linha, uma linha em branco entre times. O primeiro atleta vira goleiro. A prévia é obrigatória e o salvamento é atômico.
 - A premiação usa resultados confirmados. O goleiro automático é escolhido pela taxa de gols sofridos entre goleiros com a minutagem mínima do torneio e registros de gols sofridos completos. O dono pode definir o goleiro na premiação final.
 - Para reproduzir, crie quatro equipes e o chaveamento, gere os dois links para uma delas e abra em sessões distintas. Defina titulares e arraste peças pelo capitão. Inicie pela mesa, pause e retome, registre um gol sem autor e atribua-o pelo banco. Registre uma troca pelo banco, confira o placar e confirme o resultado depois de encerrar. Revogue um link e confira o bloqueio da sessão anterior.
+
+
+## PIN de equipe e roteiros de operação
+
+- Novos links de capitão e time usam usuário em minúsculas e exatamente quatro dígitos, inclusive zeros à esquerda. O PIN continua associado ao link aleatório, com bloqueio por tentativas, sessão temporária e permissões limitadas à função e à equipe. Senhas antigas continuam válidas até a regeneração ou revogação do link.
+- A área Compartilhar do organizador inclui textos copiáveis para capitão, banco, mesa, grupo geral e organização. Os textos são montados com o nome e a quantidade de titulares do torneio e não incluem credenciais.

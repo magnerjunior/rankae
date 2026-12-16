@@ -7,21 +7,20 @@ import { z } from "zod";
 import { requireUserId } from "@/server/auth";
 import { tournamentDb } from "@/data/supabase/tournament-repository";
 import { canTeamCommand, command, transition } from "@/domain/tournament/commands";
+import { teamLoginPassword, teamPin, teamUsername } from "@/domain/tournament/credentials";
 import { projectTeamAccess, readTeamAccess, teamCookie } from "@/server/tournament-team-access";
 
 const uuid = z.uuid();
 const roleSchema = z.enum(["captain", "bench"]);
-const userSchema = z.string().trim().toLowerCase().regex(/^[a-z0-9_.-]{3,40}$/);
-const passwordSchema = z.string().min(12).refine((value) => Buffer.byteLength(value) <= 72);
 type ShareState = { error?: string; path?: string; revoked?: boolean };
 
 export async function shareTeamAccess(id: string, team: string, role: string, _previous: ShareState, form: FormData): Promise<ShareState> {
   const owner = await requireUserId();
   if (!uuid.safeParse(id).success || !uuid.safeParse(team).success || !roleSchema.safeParse(role).success) return { error: "Equipe indisponível." };
   const revoke = form.get("mode") === "revoke";
-  const user = userSchema.safeParse(form.get("username"));
-  const password = passwordSchema.safeParse(form.get("password"));
-  if (!revoke && (!user.success || !password.success)) return { error: "Use um usuário com 3 a 40 caracteres válidos e senha de pelo menos 12 caracteres (até 72 bytes)." };
+  const user = teamUsername.safeParse(form.get("username"));
+  const password = teamPin.safeParse(form.get("password"));
+  if (!revoke && (!user.success || !password.success)) return { error: "Use um usuário de 3 a 40 caracteres e um PIN de exatamente quatro números." };
   const { data, error } = await tournamentDb().rpc("tournament_team_share", {
     p_id: id, p_owner: owner, p_team: team, p_role: role,
     p_user: revoke ? null : user.data, p_password: revoke ? null : password.data,
@@ -31,8 +30,8 @@ export async function shareTeamAccess(id: string, team: string, role: string, _p
 }
 
 export async function unlockTeamAccess(link: string, _previous: string, form: FormData) {
-  const user = userSchema.safeParse(form.get("username"));
-  const password = passwordSchema.safeParse(form.get("password"));
+  const user = teamUsername.safeParse(form.get("username"));
+  const password = teamLoginPassword.safeParse(form.get("password"));
   if (!uuid.safeParse(link).success || !user.success || !password.success) return "Confira o usuário e a senha.";
   const token = randomBytes(32).toString("base64url");
   const { data } = await tournamentDb().rpc("tournament_team_unlock", {
