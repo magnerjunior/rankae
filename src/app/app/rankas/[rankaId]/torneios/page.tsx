@@ -4,7 +4,8 @@ import { z } from "zod";
 import { requireUserId } from "@/server/auth";
 import { adminAuthConfigured } from "@/lib/supabase/admin-auth";
 import { createClient } from "@/lib/supabase/server";
-import { listRankaTournaments } from "@/data/supabase/tournament-repository";
+import { listRankaTournaments, ownedTournamentRanka } from "@/data/supabase/tournament-repository";
+import { AppShell } from "@/components/app-shell";
 import { LinkExistingTournament, NewTournament } from "@/app/app/torneios/setup-form";
 import styles from "@/app/app/torneios/tournament.module.css";
 
@@ -13,16 +14,14 @@ export default async function Tournaments({ params }: { params: Promise<{ rankaI
   if (!z.uuid().safeParse(rankaId).success) notFound();
   const client = await createClient();
   const owner = await requireUserId({ client });
-  const { data: ranka, error } = await client.from("rankas")
-    .select("id,name,organizations!inner(owner_user_id)").eq("id", rankaId).eq("organizations.owner_user_id", owner).maybeSingle();
-  if (error) throw new Error("Não foi possível abrir o ranka.");
+  const ranka = await ownedTournamentRanka(client, rankaId, owner);
   if (!ranka) notFound();
 
   const collection = adminAuthConfigured() ? await listRankaTournaments(rankaId, owner) : null;
   const base = "/app/rankas/" + rankaId;
   const path = base + "/torneios";
-  return <main className={styles.page}>
-    <Link href={base}>← {ranka.name}</Link>
+  return <AppShell active="torneios" rankaId={rankaId} title={ranka.name} canManageTournaments>
+    <section className={styles.page}>
     <header className={styles.hero}><h1>Torneios</h1><p>{ranka.name}</p></header>
     {!collection ? <p role="status">Torneios indisponíveis neste ambiente.</p> : <>
       <section className={styles.panel}><h2>Torneios deste ranka</h2>
@@ -33,5 +32,6 @@ export default async function Tournaments({ params }: { params: Promise<{ rankaI
       <NewTournament rankaId={rankaId} />
       {!!collection.unassigned.length && <LinkExistingTournament rankaId={rankaId} rankaName={ranka.name} tournaments={collection.unassigned} />}
     </>}
-  </main>;
+    </section>
+  </AppShell>;
 }

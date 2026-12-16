@@ -35,7 +35,7 @@ export function TeamEditor({ team, count, run, pending, close }: {
   const [imagePending, setImagePending] = useState(false);
   return <form className={styles.panel} onSubmit={async (event) => {
     event.preventDefault();
-    if (players.length !== count) { setError("Importe ou adicione " + count + " atletas."); return; }
+    if (!players.length || players.length > count) { setError("Adicione de 1 a " + count + " atletas."); return; }
     if (await run({ kind: "team", team: { id: team?.id ?? crypto.randomUUID(), name, logo, players } })) close();
   }}>
     <h2>{team ? "Editar equipe" : "Nova equipe"}</h2>

@@ -1,10 +1,18 @@
 import { createAdminAuthClient } from "@/lib/supabase/admin-auth";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Tournament } from "@/domain/tournament/model";
 
 export type TournamentSnapshot = { id: string; revision: number; state: Tournament; ranka_id?: string | null };
 export type TournamentListEntry = { id: string; name: string };
 export const tournamentDb = createAdminAuthClient;
 export const tournamentServerTime = () => Date.now();
+
+export async function ownedTournamentRanka(client: SupabaseClient, rankaId: string, owner: string) {
+  const { data, error } = await client.from("rankas").select("id,name,organizations!inner(owner_user_id)")
+    .eq("id", rankaId).eq("organizations.owner_user_id", owner).maybeSingle();
+  if (error) throw new Error("Não foi possível conferir o acesso aos torneios do ranka.");
+  return data;
+}
 
 export async function ownerTournament(id: string, owner: string) {
   const { data, error } = await tournamentDb().from("tournaments").select("id,revision,state,ranka_id").eq("id", id).eq("owner_id", owner).maybeSingle();

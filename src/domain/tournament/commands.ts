@@ -16,7 +16,9 @@ const team = z.object({
 });
 const gameId = z.string().regex(/^\d{1,2}$/);
 export const command = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("settings"), settings: setup }),
   z.object({ kind: z.literal("team"), team }),
+  z.object({ kind: z.literal("removeTeam"), team: id }),
   z.object({ kind: z.literal("bracket"), teams: z.array(id).min(2).max(16), manual: z.boolean() }),
   z.object({ kind: z.literal("publish"), value: z.boolean() }),
   z.object({ kind: z.literal("order"), game: gameId, order: z.number().int().min(1).max(16) }),
@@ -41,11 +43,30 @@ export function transition(current: Tournament, action: Command, now: number, ev
     return state;
   }
   const begun = state.games.some((game) => game.phase !== "ready");
+  if (action.kind === "settings") {
+    check(!begun, "Edite as configurações gerais antes do primeiro jogo.");
+    const settings = action.settings;
+    check(settings.teamCount >= state.teams.length, "Remova as equipes excedentes na aba Equipes antes de reduzir a quantidade.");
+    check(state.teams.every((team) => team.players.length <= settings.rosterSize),
+      "Reduza os elencos na aba Equipes antes de diminuir o limite de atletas.");
+    if (settings.teamCount !== state.teamCount) state.games = [];
+    if (settings.starters !== state.starters) {
+      for (const game of state.games) game.lineups = {};
+    }
+    return { ...state, ...settings };
+  }
+  if (action.kind === "removeTeam") {
+    check(!begun, "Remova equipes antes do primeiro jogo.");
+    check(state.teams.some((team) => team.id === action.team), "Equipe indisponível.");
+    state.teams = state.teams.filter((team) => team.id !== action.team);
+    state.games = [];
+    return state;
+  }
   if (action.kind === "team") {
     check(!begun, "Salve os elencos antes do início do torneio. Durante o torneio, ajuste a escalação de cada partida.");
     const index = state.teams.findIndex((item) => item.id === action.team.id);
     check(index >= 0 || state.teams.length < state.teamCount, "Limite de equipes atingido.");
-    check(action.team.players.length === state.rosterSize, "Confira a quantidade de atletas no elenco.");
+    check(action.team.players.length <= state.rosterSize, "Confira o limite de atletas no elenco.");
     check(action.team.players.some((player) => player.position === "GK"), "Marque pelo menos um goleiro.");
     check(!state.teams.some((item) => item.id !== action.team.id && item.name.toLowerCase() === action.team.name.toLowerCase()), "Use nomes distintos para as equipes.");
     const ids = [...state.teams.filter((item) => item.id !== action.team.id).flatMap((item) => item.players.map((player) => player.id)),

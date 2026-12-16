@@ -30,6 +30,53 @@ describe("torneio", () => {
     expect(updated.games[1].timing).toBeUndefined();
   });
 
+  it("edita os padrões e titulares depois de criar o torneio sem refazer confrontos", () => {
+    const { state, teams } = fixture();
+    const game = state.games[0];
+    const gameTiming = { first: 7, second: 7, interval: 0 };
+    const customized = transition(state, { kind: "timing", game: game.id, timing: gameTiming }, 0, randomUUID());
+    const withLineup = transition(customized, {
+      kind: "lineup", game: game.id, team: teams[0].id, players: teams[0].players.slice(0, 3).map((player) => player.id),
+    }, 0, randomUUID());
+    const result = transition(withLineup, {
+      kind: "settings", settings: setup.parse({ ...state, name: "Nova copa", first: 10, second: 10, starters: 4 }),
+    }, 0, randomUUID());
+    expect(result).toMatchObject({ name: "Nova copa", first: 10, second: 10, starters: 4 });
+    expect(result.teams).toEqual(teams);
+    expect(result.games[0]).toMatchObject({ id: game.id, timing: gameTiming });
+    expect(result.games[0].lineups).toEqual({});
+    expect(withLineup.games[0].lineups[teams[0].id]).toHaveLength(3);
+  });
+
+  it("permite reduzir elencos e equipes explicitamente antes de ajustar os limites", () => {
+    const { state, teams } = fixture();
+    const settings = setup.parse({ ...state, teamCount: 3, rosterSize: 3 });
+    expect(() => transition(state, { kind: "settings", settings }, 0, randomUUID())).toThrow(/Remova as equipes/);
+    let draft = transition(state, { kind: "removeTeam", team: teams[3].id }, 0, randomUUID());
+    expect(() => transition(draft, { kind: "settings", settings }, 0, randomUUID())).toThrow(/Reduza os elencos/);
+    for (const team of draft.teams) {
+      draft = transition(draft, { kind: "team", team: { ...team, players: team.players.slice(0, 3) } }, 0, randomUUID());
+    }
+    const result = transition(draft, { kind: "settings", settings }, 0, randomUUID());
+    expect(result.teams.map((team) => team.players.length)).toEqual([3, 3, 3]);
+    expect(result.games).toEqual([]);
+  });
+
+  it("rejeita mudar as regras gerais após o início e aceita configurar um jogo futuro", () => {
+    const { state, teams } = fixture();
+    let current = state;
+    for (const team of teams.slice(0, 2)) {
+      current = transition(current, {
+        kind: "lineup", game: "1", team: team.id, players: team.players.slice(0, 3).map((player) => player.id),
+      }, 0, randomUUID());
+    }
+    current = transition(current, { kind: "start", game: "1" }, 10, randomUUID());
+    expect(() => transition(current, { kind: "settings", settings: setup.parse({ ...state, first: 2 }) }, 11, randomUUID())).toThrow(/primeiro jogo/);
+    const future = transition(current, { kind: "timing", game: "2", timing: { first: 3, second: 3, interval: 1 } }, 11, randomUUID());
+    expect(future.games[0]).toEqual(current.games[0]);
+    expect(future.games[1].timing?.first).toBe(3);
+  });
+
   it("aceita de 2 a 16 equipes e usa folgas sem criar jogos fictícios", () => {
     for (let count = 2; count <= 16; count++) {
       const ids = Array.from({ length: count }, (_, index) => String(index + 1));

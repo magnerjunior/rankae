@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { TournamentSnapshot } from "@/data/supabase/tournament-repository";
 import type { Command } from "@/domain/tournament/commands";
 import { shareTournament, updateTournament } from "./actions";
+import { TournamentFields } from "./setup-form";
 import { ManualDraw, TeamEditor } from "./team-editor";
 import { MatchControl } from "./match-control";
 import { PublicGames, Results, TeamName } from "./results";
@@ -40,6 +41,7 @@ export function TournamentWorkspace({ initial, link, rankaId, serverNow }: { ini
   const ordered = [...state.games].sort((a, b) => a.order - b.order);
   const current = ordered.find((game) => game.id === selectedGame) ?? ordered.find((game) => game.phase !== "done") ?? ordered.at(-1);
   const publicPath = "/torneio/" + id;
+  const Container = link ? "main" : "section";
 
   async function run(action: Command) {
     if (locked.current) return false;
@@ -84,13 +86,13 @@ export function TournamentWorkspace({ initial, link, rankaId, serverNow }: { ini
     }
   }
 
-  return <main className={styles.page}>
+  return <Container className={styles.page}>
     {!link && rankaId && <Link href={`/app/rankas/${rankaId}/torneios`}>← Torneios do ranka</Link>}
     <header className={styles.hero}><h1>{state.name}</h1>
       <p>{state.teamCount} equipes · Mata-mata · {state.first} + {state.second} min · Intervalo de {state.interval} min</p>
     </header>
     <nav className={styles.nav} aria-label="Torneio">
-      {(!link ? [["teams", "Equipes"], ["games", "Partidas"], ["stats", "Estatísticas"], ["share", "Compartilhar"]]
+      {(!link ? [["teams", "Equipes"], ["games", "Partidas"], ["stats", "Estatísticas"], ["settings", "Configurações"], ["share", "Compartilhar"]]
         : [["games", "Partidas"], ["stats", "Estatísticas"]]).map(([value, label]) =>
         <button type="button" key={value} aria-pressed={section === value} onClick={() => {
           setSection(value);
@@ -99,12 +101,45 @@ export function TournamentWorkspace({ initial, link, rankaId, serverNow }: { ini
       <button type="button" disabled={pending} onClick={() => router.refresh()}>Atualizar</button>
     </nav>
     {notice && <p role="alert" className={styles.notice}>{notice}</p>}
+    {section === "settings" && !link && (
+      <form key={revision} className={styles.panel} onSubmit={async (event) => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        const settings = {
+          name: String(fields.get("name")), teamCount: Number(fields.get("teamCount")),
+          rosterSize: Number(fields.get("rosterSize")), starters: Number(fields.get("starters")),
+          first: Number(fields.get("first")), interval: Number(fields.get("interval")), second: Number(fields.get("second")),
+        };
+        if (state.games.length && settings.teamCount !== state.teamCount
+          && !window.confirm("A nova quantidade de equipes exige montar o chaveamento novamente. Continuar?")) return;
+        if (state.games.some((game) => Object.keys(game.lineups).length) && settings.teamCount === state.teamCount
+          && settings.starters !== state.starters && !window.confirm("O novo número de titulares exige refazer as escalações. Continuar?")) return;
+        if (await run({ kind: "settings", settings })) setNotice("Configurações salvas.");
+      }}>
+        <h2>Configurações do torneio</h2>
+        {started ? <p>As configurações gerais fecham após o início do primeiro jogo. Você ainda pode ajustar os tempos de cada partida que estiver no pré-jogo.</p> :
+          <>
+            <TournamentFields initial={state} />
+            <p>Os tempos gerais valem para partidas que usam a duração padrão do torneio.</p>
+            <button className={styles.primary} disabled={pending}>Salvar configurações</button>
+          </>}
+      </form>
+    )}
     {section === "teams" && !link && <>
       <section className={styles.panel}><h2>Equipes ({state.teams.length}/{state.teamCount})</h2>
         <div className={styles.grid}>{state.teams.map((team) => <div className={styles.tile} key={team.id}>
           <strong><TeamName team={team} /></strong>
           <span>{team.players.length} atletas</span>
-          {!started && <button onClick={() => setEditing(team.id)}>Editar elenco</button>}
+          {!started && <>
+            <button disabled={pending} onClick={() => setEditing(team.id)}>Editar elenco</button>
+            <button disabled={pending} onClick={async () => {
+              const consequence = state.games.length ? " O chaveamento precisará ser montado novamente." : "";
+              if (window.confirm(`Remover ${team.name} e seu elenco?${consequence}`) && await run({ kind: "removeTeam", team: team.id })) {
+                setEditing(undefined);
+                setSelectedGame("");
+              }
+            }}>Remover equipe</button>
+          </>}
         </div>)}</div>
         {!started && state.teams.length < state.teamCount && <button className={styles.primary} onClick={() => setEditing("new")}>Adicionar equipe</button>}
       </section>
@@ -170,5 +205,5 @@ export function TournamentWorkspace({ initial, link, rankaId, serverNow }: { ini
         </>}
       </section>
     </>}
-  </main>;
+  </Container>;
 }

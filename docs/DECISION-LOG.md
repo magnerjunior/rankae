@@ -483,3 +483,10 @@ Leituras independentes do snapshot são realizadas em paralelo, mantendo RLS e s
 - O ranka é o grupo de futebol. No início de cada ranka, o dono encontra Torneios do ranka ao lado da operação normal de jogo. A lista e a criação usam o identificador do grupo, com autorização do dono validada no servidor e na transação de vínculo.
 - Torneios existentes sem grupo podem ser vinculados pelo dono, selecionando explicitamente o ranka. Resultados, links públicos e links de mesa mantêm seus identificadores. As rotas administrativas antigas redirecionam à seleção de rankas ou ao grupo do torneio.
 - Para validar, entre em dois rankas da mesma conta, crie um torneio no primeiro e confira que só aparece nele. Tente abrir o endereço administrativo trocando o identificador do grupo e confira o bloqueio.
+
+
+## Revisão das configurações de torneio
+
+- Antes do primeiro jogo, o dono pode alterar nome, quantidade de equipes, limite de elenco, titulares e tempos gerais. Elencos podem ser salvos abaixo do limite, desde que tenham goleiro. A escalação continua exigindo a quantidade configurada de titulares e um único goleiro.
+- Alterar a quantidade de equipes exige remontar o chaveamento. Alterar apenas o número de titulares limpa as escalações existentes. Mudar as durações gerais preserva as durações personalizadas em partidas. Após o primeiro jogo começar, mudanças de tempos ficam disponíveis nas partidas que ainda estão no pré-jogo.
+- O atalho Torneios aparece no topo e na navegação inferior de cada ranka que o dono pode administrar, incluindo a lista e as partidas de seu torneio. O acesso da mesa por PIN continua separado da administração.

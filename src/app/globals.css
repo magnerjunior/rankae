@@ -863,6 +863,16 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 800; }
 [data-theme="dark"] .theme-toggle:hover { color: var(--brand-accent); }
 .topbar .topbar-brand { grid-row: 1; grid-column: 4; display: inline-flex; }
 .topbar-brand .brand-name { width: clamp(68px, 22vw, 102px); }
+.topbar.topbar-with-tournaments { grid-template-columns: 44px minmax(0,1fr) 44px auto auto; }
+.topbar .topbar-tournaments { grid-row: 1; grid-column: 4; display: inline-grid; place-items: center; min-height: 44px; padding-inline: 8px; border-radius: 9px; font-size: .82rem; font-weight: 700; }
+.topbar .topbar-tournaments:is(:hover,[aria-current="page"]) { background: var(--surface-alt, var(--brand-100)); }
+.topbar-with-tournaments .topbar-brand { grid-column: 5; }
+.topbar-with-tournaments .topbar-brand .brand-name { width: clamp(55px, 16vw, 102px); }
+.bottom-nav-with-tournaments { grid-template-columns: repeat(6, minmax(0,1fr)); }
+@media (max-width: 380px) {
+  .bottom-nav-with-tournaments .bottom-link { font-size: .65rem; }
+  .topbar .topbar-tournaments { padding-inline: 4px; }
+}
 .game-status-bar { top: var(--ranka-topbar-height, 66px); }
 .game-status-bar.game-status-clock { width: max-content; max-width: calc(100% - 20px); min-height: 40px; margin-block: 0 10px; box-shadow: var(--shadow); }
 .game-status-bar.game-status-overlay { position: fixed; left: 50%; transform: translateX(-50%); }

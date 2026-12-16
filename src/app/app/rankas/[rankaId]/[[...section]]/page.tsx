@@ -16,6 +16,7 @@ import { scheduleSchema } from "@/domain/ranka/schedule";
 import { randomUUID } from "node:crypto";
 import { formatDayShare } from "@/domain/ranka/day-share";
 import { getDayShareData } from "@/data/supabase/day-share-repository";
+import { ownedTournamentRanka } from "@/data/supabase/tournament-repository";
 import { siteUrl } from "@/lib/site-url";
 import { TeamPanel, type Team } from "@/app/app/equipe/team-panel";
 import type { PendingContribution } from "@/domain/player-activity";
@@ -23,7 +24,7 @@ import type { PendingContribution } from "@/domain/player-activity";
 export default async function RankaPage({ params, searchParams }: { params: Promise<{ rankaId: string; section?: string[] }>; searchParams: Promise<{ sucesso?: string; erro?: string; period?: string; date?: string; etapa?: string; dia?: string; pagina?: string; mes?: string; filtro?: string; equipe_erro?: string; equipe_sucesso?: string }> }) {
   const { rankaId, section } = await params;
   const active = section?.[0] ?? "inicio";
-  if (!isRankaSection(active)) notFound();
+  if (!isRankaSection(active) || active === "torneios") notFound();
   if (rankaId === "demo") {
     if (!isDemoEnabled()) redirect("/entrar");
     return <RankaWorkspace initialSection={active} />;
@@ -31,17 +32,18 @@ export default async function RankaPage({ params, searchParams }: { params: Prom
   if (!hasSupabaseConfig()) redirect("/entrar");
   const client = await createClient();
   const userId = await requireUserId({ client });
+  const ownsTournaments = ownedTournamentRanka(client, rankaId, userId).then(Boolean).catch(() => false);
   const { sucesso, erro, period: periodValue, date, etapa, dia, pagina, mes, filtro, equipe_erro, equipe_sucesso } = await searchParams;
   if (active === "historico") {
-    const [{ data: ranka, error: rankaError }, trial] = await Promise.all([
-      client.from("rankas").select("id,name,org_id").eq("id", rankaId).maybeSingle(), getAccountTrial(client, rankaId),
+    const [{ data: ranka, error: rankaError }, trial, canManageTournaments] = await Promise.all([
+      client.from("rankas").select("id,name,org_id").eq("id", rankaId).maybeSingle(), getAccountTrial(client, rankaId), ownsTournaments,
     ]);
     if (rankaError) throw new Error("Não foi possível abrir o histórico.");
     if (!ranka) notFound();
-    return <RankaHistory client={client} rankaId={rankaId} rankaName={ranka.name} orgId={ranka.org_id} selectedId={dia} page={pagina} month={mes} success={sucesso} failure={erro} trial={trial} />;
+    return <RankaHistory client={client} rankaId={rankaId} rankaName={ranka.name} orgId={ranka.org_id} selectedId={dia} page={pagina} month={mes} success={sucesso} failure={erro} trial={trial} canManageTournaments={canManageTournaments} />;
   }
   const repository = new SupabaseRankaRepository(client);
-  const [snapshot, activityResult, settingsResult, pendingResult, trial, teamsResult, overviewResult, tournamentAccess] = await Promise.all([
+  const [snapshot, activityResult, settingsResult, pendingResult, trial, teamsResult, overviewResult, canManageTournaments] = await Promise.all([
     repository.getSnapshot(rankaId).catch((error: unknown) => {
       if (error instanceof RankaNotFoundError) notFound();
       throw error;
@@ -52,8 +54,7 @@ export default async function RankaPage({ params, searchParams }: { params: Prom
     getAccountTrial(client, rankaId),
     active === "configuracoes" ? client.rpc("get_owned_teams") : undefined,
     active === "inicio" ? client.rpc("get_ranka_day_overview", { p_ranka_id: rankaId }) : undefined,
-    active === "inicio" ? client.from("rankas").select("id,organizations!inner(owner_user_id)")
-      .eq("id", rankaId).eq("organizations.owner_user_id", userId).maybeSingle() : undefined,
+    ownsTournaments,
   ]);
   if (activityResult?.error) throw new Error("Não foi possível carregar o acompanhamento dos jogadores.");
   if (settingsResult?.error) throw new Error("Não foi possível carregar as configurações de alerta.");
@@ -87,5 +88,5 @@ export default async function RankaPage({ params, searchParams }: { params: Prom
     {equipe_sucesso && <p role="status" className="notice">Acesso removido.</p>}
     <TeamPanel team={team} rankaId={rankaId} />
   </div> : teamsResult?.error ? <p id="equipe" role="alert" className="notice notice-warning">Não foi possível carregar a equipe.</p> : undefined;
-  return <RealRankaWorkspace userId={userId} active={active} snapshot={snapshot} success={sucesso} error={erro} publicSnapshot={statsSnapshot ?? undefined} sessionSummary={sessionSummary} shareText={shareText} statsDate={period.date} gameStage={etapa} playerActivity={playerActivity} inactivitySettings={inactivitySettings} schedule={schedule} pending={pending} pendingUnavailable={Boolean(pendingResult?.error)} playerFilter={filtro === "pendentes" ? "debt" : filtro === "ausentes" ? "inactive" : "all"} trial={trial} teamTools={teamTools} overview={overviewResult?.data as RankaDayOverview | undefined} canManageTournaments={Boolean(tournamentAccess?.data)} />;
+  return <RealRankaWorkspace userId={userId} active={active} snapshot={snapshot} success={sucesso} error={erro} publicSnapshot={statsSnapshot ?? undefined} sessionSummary={sessionSummary} shareText={shareText} statsDate={period.date} gameStage={etapa} playerActivity={playerActivity} inactivitySettings={inactivitySettings} schedule={schedule} pending={pending} pendingUnavailable={Boolean(pendingResult?.error)} playerFilter={filtro === "pendentes" ? "debt" : filtro === "ausentes" ? "inactive" : "all"} trial={trial} teamTools={teamTools} overview={overviewResult?.data as RankaDayOverview | undefined} canManageTournaments={canManageTournaments} />;
 }

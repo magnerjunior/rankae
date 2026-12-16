@@ -1741,7 +1741,7 @@ export function RealRankaWorkspace({
     ? <MatchStatusBar href={`/app/rankas/${snapshot.id}/jogo?etapa=partida`} match={snapshot.activeMatch} yellowTeam={yellowTeam} redTeam={redTeam} collapse={isMatchScreen} kits={snapshot.kits} />
     : !isMatchScreen && snapshot.hasPersistedSquads ? <GameStatusBar href={`/app/rankas/${snapshot.id}/jogo?etapa=times`} elapsedMs={0} label="Pré-jogo pronto" /> : undefined;
   const workspace = (
-    <AppShell active={active} rankaId={snapshot.id} title={snapshot.name} gameStatus={status} gameNeedsFreshData={Boolean(snapshot.activeMatch)} trial={trial}>
+    <AppShell active={active} rankaId={snapshot.id} title={snapshot.name} gameStatus={status} gameNeedsFreshData={Boolean(snapshot.activeMatch)} trial={trial} canManageTournaments={canManageTournaments}>
       {snapshot.activeMatch && snapshot.sessionId && snapshot.sessionState !== "completed" && <><RealtimeSessionRefresh sessionId={snapshot.sessionId} /><MatchDeadline match={snapshot.activeMatch} /></>}
       {content}
     </AppShell>

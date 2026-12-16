@@ -1,6 +1,7 @@
 export const rankaSections = [
   { key: "inicio", label: "Início", short: "Início" },
   { key: "jogo", label: "Jogo", short: "Jogo" },
+  { key: "torneios", label: "Torneios", short: "Torneios" },
   { key: "jogadores", label: "Jogadores", short: "Pessoas" },
   { key: "chegada", label: "Chegada", short: "Chegada" },
   { key: "times", label: "Times", short: "Times" },

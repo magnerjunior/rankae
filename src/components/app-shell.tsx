@@ -23,6 +23,7 @@ const tabIcons: Partial<Record<RankaSection, string>> = {
   jogo: "M4 5h16v14H4zM12 5v14m3-7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
   contribuicoes: "M3 6h18v12H3zM3 10h18m-14 4h3",
   estatisticas: "M4 20h16M7 16v-5m5 5V6m5 10V9",
+  torneios: "M8 4h8v6a4 4 0 0 1-8 0zM8 6H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v6m-4 0h8",
 };
 
 function sectionHref(key: RankaSection, rankaId: string) {
@@ -36,16 +37,18 @@ export function BottomNav({
   rankaId,
   warmSection,
   onIntent,
+  canManageTournaments = false,
 }: {
   active: RankaSection;
   rankaId: string;
   warmSection?: RankaSection;
   onIntent?: (section: RankaSection) => void;
+  canManageTournaments?: boolean;
 }) {
   const selected = active === "chegada" || active === "times" || active === "partida" ? "jogo" : active;
   return (
-    <nav className="bottom-nav" aria-label="Atalhos do ranka">
-      {bottomKeys.map((key) => {
+    <nav className={`bottom-nav${canManageTournaments ? " bottom-nav-with-tournaments" : ""}`} aria-label="Atalhos do ranka">
+      {(canManageTournaments ? [...bottomKeys, "torneios" as const] : bottomKeys).map((key) => {
         const item = rankaSections.find((section) => section.key === key)!;
         return (
           <Link
@@ -74,6 +77,7 @@ export function AppShell({
   gameStatus,
   trial,
   gameNeedsFreshData = false,
+  canManageTournaments = false,
 }: {
   active: RankaSection;
   children: React.ReactNode;
@@ -83,6 +87,7 @@ export function AppShell({
   gameStatus?: React.ReactNode;
   trial?: TrialAccess;
   gameNeedsFreshData?: boolean;
+  canManageTournaments?: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const shell = useRef<HTMLDivElement>(null);
@@ -134,7 +139,7 @@ export function AppShell({
   return (
     <div ref={shell} className="app-shell">
       <div className="app-main" inert={menuOpen}>
-        <header ref={topbar} className="topbar glass-bar">
+        <header ref={topbar} className={`topbar glass-bar${canManageTournaments ? " topbar-with-tournaments" : ""}`}>
           <button
             className="menu-trigger"
             type="button"
@@ -153,6 +158,8 @@ export function AppShell({
             </span>
           </div>
           <ThemeToggle />
+          {canManageTournaments && <Link className="topbar-tournaments" href={sectionHref("torneios", rankaId)}
+            aria-current={active === "torneios" ? "page" : undefined}>Torneios</Link>}
           <Link
             className="brand topbar-brand"
             href="/app"
@@ -164,7 +171,7 @@ export function AppShell({
         </header>
         {gameStatus}
         <main className="page">{children}</main>
-        <BottomNav active={active} rankaId={rankaId} warmSection={warmSection} onIntent={onIntent} />
+        <BottomNav active={active} rankaId={rankaId} warmSection={warmSection} onIntent={onIntent} canManageTournaments={canManageTournaments} />
       </div>
       {menuOpen && (
         <div
@@ -199,7 +206,7 @@ export function AppShell({
               {rankaSections
                 .filter(
                   (item) =>
-                    !["chegada", "times", "partida"].includes(
+                    (item.key !== "torneios" || canManageTournaments) && !["chegada", "times", "partida"].includes(
                       item.key,
                     ),
                 )
